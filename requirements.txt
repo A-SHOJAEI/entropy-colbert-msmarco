@@ -1,0 +1,8 @@
+numpy==1.26.4
+torch==2.2.2
+PyYAML==6.0.2
+tqdm==4.67.1
+rank-bm25==0.2.2
+faiss-cpu==1.8.0.post1
+transformers==4.46.3
+requests==2.32.3

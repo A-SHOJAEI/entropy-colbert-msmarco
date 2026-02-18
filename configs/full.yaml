@@ -1,0 +1,93 @@
+project:
+  name: entropy-colbert-msmarco
+  title: Entropy-Guided Late-Interaction Retrieval on MS MARCO
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  artifacts_dir: artifacts
+
+runtime:
+  num_workers: 4
+
+seed: 1337
+deterministic: true
+
+data:
+  mode: msmarco
+  download:
+    timeout_s: 60
+    urls:
+      - https://msmarco.z22.web.core.windows.net/msmarcoranking/collectionandqueries.tar.gz
+      - https://msmarco.z22.web.core.windows.net/msmarcoranking/qrels.train.tsv
+      - https://msmarco.z22.web.core.windows.net/msmarcoranking/qrels.dev.tsv
+      - https://msmarco.z22.web.core.windows.net/msmarcoranking/triples.train.small.tar.gz
+      - https://msmarco.z22.web.core.windows.net/msmarcoranking/top1000.dev.tar.gz
+    checksums: {}
+  msmarco:
+    triples_subset_size: 5000000
+    triples_sample_seed: 2026
+
+training:
+  device: cuda
+  fp16: true
+  batch_size: 16
+  epochs: 2
+  learning_rate: 2.0e-5
+  weight_decay: 0.01
+  log_every_steps: 100
+  save_every_epochs: 1
+  max_query_length: 32
+  max_doc_length: 180
+  dpr:
+    temperature: 0.05
+  colbert:
+    projection_dim: 128
+    query_pruning_ratio: 0.5
+    entropy_center: 0.6
+    curriculum_warmup_epochs: 1
+    hard_negative_prob_max: 0.9
+
+encoder:
+  type: transformer
+  model_name: bert-base-uncased
+  hash_vocab_size: 50000
+  hash_embedding_dim: 256
+
+experiments:
+  systems:
+    - id: bm25_baseline
+      role: baseline
+      description: BM25 (Pyserini/Anserini) first-stage retrieval baseline.
+      model_type: bm25
+    - id: dpr_biencoder_baseline
+      role: baseline
+      description: Vanilla DPR-style bi-encoder (in-batch negatives, no late interaction).
+      model_type: dpr
+    - id: colbert_entropy_curriculum_token_pruning
+      role: main
+      description: ColBERT-style late interaction with entropy-guided hard-negative curriculum and query-time token pruning.
+      model_type: colbert
+      entropy_guided_curriculum: true
+      query_token_pruning: true
+    - id: ablation_uniform_negative_sampling
+      role: ablation
+      description: Remove entropy-guided curriculum (uniform negative sampling only).
+      model_type: colbert
+      entropy_guided_curriculum: false
+      query_token_pruning: true
+    - id: ablation_no_token_pruning
+      role: ablation
+      description: Disable query-time token pruning (full-token late interaction).
+      model_type: colbert
+      entropy_guided_curriculum: true
+      query_token_pruning: false
+
+evaluation:
+  batch_size: 32
+  max_candidates_per_query: 1000
+  latency_num_queries: 500
+  latency_batch_sizes: [1, 32]
+  bootstrap_samples: 1000
+  results_path: artifacts/results.json
+  report_path: artifacts/report.md
